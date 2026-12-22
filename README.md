@@ -34,6 +34,8 @@ A high-performance, lightweight macOS utility to prevent your Mac from sleeping.
 - **Multi-Language Support** - 8 languages with real-time switching
 - **Launch at Login** - Optional startup at login with error handling
 - **Timer Expiry Notifications** - Optional notification when the timer ends
+- **Lid-Closed Sleep Prevention** - Optional stronger mode that keeps Macs awake with the lid closed, using a tightly scoped one-time administrator authorization
+- **Wi-Fi Auto-Connect** - Runs while sleep prevention is on and switches between mobile hotspots and fixed networks, with a minimum signal threshold and automatic or notify-only actions per rule
 - **Onboarding** - First-launch walkthrough
 - **SwiftUI + AppKit** - Modern, clean codebase
 
@@ -125,6 +127,7 @@ The current stable release is **v1.1.0**. See [CHANGELOG.md](CHANGELOG.md) for s
 - [Code Signing](docs/CODE_SIGNING.md) - Code signing and notarization guide
 - [Homebrew](docs/HOMEBREW.md) - Homebrew installation guide
 - [Privacy](docs/PRIVACY.md) - Privacy policy
+- [Closed-Lid Sleep & Wi-Fi Auto-Connect](docs/POWER_AND_WIFI.md) - Permission model, Wi-Fi rules, and limitations
 
 ## Contributing
 

@@ -4,6 +4,25 @@ All notable changes to Weakup are documented here. The project follows [Keep a C
 
 ## [Unreleased]
 
+### Added
+- **Closed-Lid Sleep Prevention** - Optional stronger sleep-prevention mode that uses `pmset -a disablesleep` so a Mac keeps running with the lid closed
+  - One-time native administrator authorization installs a tightly scoped `sudoers.d` rule for only the two exact `pmset` commands
+  - Records recovery intent before changing the system flag, restores it on stop or quit, and retries after a crash; Settings offers manual recovery if the automatic attempt fails
+  - Settings show authorization, active, and error status, with an option to remove the authorization
+- **Wi-Fi Auto-Connect** - Multiple labelled Wi-Fi rules with custom labels, minimum signal threshold (dBm), and automatic or notify-only modes
+  - Add-network templates for Company / Home / Mobile Wi-Fi plus fully custom labels
+  - Directed CoreWLAN scans for configured SSIDs only (no Location permission or nearby-network enumeration)
+  - Optional per-profile password stored in the macOS Keychain; macOS-saved passwords can be used by leaving it blank
+  - Notifications include a Connect action; failed joins cool down before retrying
+  - **Add Current Wi-Fi** and the preset labels (Company / Home / Mobile) prefill the current SSID; the label field offers the same presets; an existing rule opens for editing instead of being duplicated
+  - The editor shows the current signal strength for the SSID in the field next to the minimum-signal threshold
+  - On macOS 15.6+ the redacted SSID can be prefilled from the preferred-network list only as a clearly marked, editable suggestion; it is never used for automatic switching or join verification
+  - Pauses automatic switching if macOS hides or cannot determine the current connection, and does not try another network after an unverified join
+  - One rule per SSID: duplicate adds/edits are rejected; SSID comparison is exact and case-sensitive
+
+### Changed
+- CI and release builds use Swift from the selected Xcode instead of requiring an exact toolchain match; local bundle builds still enforce the repository's minimum Swift version
+
 ## [1.1.0] - 2026-08-30
 
 ### Added

@@ -4,6 +4,8 @@
 
 Weakup is a Swift 6 macOS 13+ menu-bar application managed with Swift Package Manager. `Sources/Weakup/` contains the SwiftUI/AppKit application target, lifecycle code, views, entitlements, and localized `.lproj` resources. Keep reusable business logic in `Sources/WeakupCore/`, organized into `ViewModels/`, `Models/`, `Protocols/`, and `Utilities/`. Unit and integration tests live in `Tests/WeakupTests/`; shared mocks belong in `Mocks/`, while scenario tests belong in `Integration/`. XCTest UI tests are kept separately in `Tests/WeakupUITests/` and run through Xcode. Supporting guides are under `docs/`, automation under `scripts/`, and generated `.build/` and `Weakup.app/` artifacts should not be committed.
 
+For closed-lid sleep and Wi-Fi auto-connect, see [the feature guide](docs/POWER_AND_WIFI.md). Keep privileged power commands scoped and serialized in `ClosedLidSleepManager`, and leave Wi-Fi credentials in Keychain. An inferred SSID is for display only, not for switching networks or verifying a join.
+
 ## Build, Test, and Development Commands
 
 - `swift build` builds a debug binary for quick iteration.
