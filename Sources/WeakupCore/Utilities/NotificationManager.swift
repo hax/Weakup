@@ -33,7 +33,7 @@ import UserNotifications
 ///
 /// This class is marked with `@MainActor` and all public methods must be called from the main thread.
 @MainActor
-public final class NotificationManager: NSObject, ObservableObject, NotificationManaging {
+public final class NotificationManager: NSObject, ObservableObject, NotificationManaging, WiFiNotifying {
     /// The shared singleton instance.
     public static let shared = NotificationManager()
 
@@ -60,6 +60,11 @@ public final class NotificationManager: NSObject, ObservableObject, Notification
     ///
     /// Set this callback to handle timer restart requests from notifications.
     public var onRestartRequested: (() -> Void)?
+
+    /// Callback invoked when the user chooses to connect to a detected Wi-Fi network.
+    ///
+    /// The arguments identify the profile and the SSID displayed to the user.
+    public var onWiFiConnectRequested: ((UUID, String) -> Void)?
 
     /// Indicates whether we're running in a test environment.
     private static var isRunningTests: Bool {
@@ -93,7 +98,7 @@ public final class NotificationManager: NSObject, ObservableObject, Notification
         guard !Self.isRunningTests else { return }
 
         setupNotificationCategories()
-        checkAuthorizationStatus()
+        refreshAuthorizationStatus()
     }
 
     // Public Methods
@@ -148,6 +153,44 @@ public final class NotificationManager: NSObject, ObservableObject, Notification
         }
     }
 
+    /// Schedules an immediate notification for a notify-only Wi-Fi profile.
+    ///
+    /// - Returns: `true` when the system accepts the notification request.
+    @discardableResult
+    public func notifyWiFiDetected(profile: WiFiProfile, signal: Int) async -> Bool {
+        guard !Self.isRunningTests else { return false }
+        guard notificationsEnabled, isAuthorized else { return false }
+
+        let content = UNMutableNotificationContent()
+        content.title = L10n.shared.wifiNotificationTitle
+        content.body = L10n.shared.wifiNotificationBody(
+            label: profile.label,
+            ssid: profile.ssid,
+            signal: signal
+        )
+        content.sound = .default
+        content.categoryIdentifier = AppConstants.Notifications.wifiDetectedCategory
+        content.userInfo = [
+            AppConstants.Notifications.wifiProfileIDKey: profile.id.uuidString,
+            AppConstants.Notifications.wifiSSIDKey: profile.ssid,
+        ]
+
+        let identifier = AppConstants.Notifications.wifiNotificationIdentifier(for: profile.id)
+        let request = UNNotificationRequest(
+            identifier: identifier,
+            content: content,
+            trigger: nil
+        )
+        do {
+            try await UNUserNotificationCenter.current().add(request)
+            Logger.notificationScheduled(identifier: identifier)
+            return true
+        } catch {
+            Logger.error("Failed to schedule Wi-Fi notification", error: error, category: .notifications)
+            return false
+        }
+    }
+
     /// Cancels any pending timer expiry notifications.
     ///
     /// Call this when the user manually stops the timer before it expires.
@@ -181,11 +224,25 @@ public final class NotificationManager: NSObject, ObservableObject, Notification
             options: []
         )
 
-        UNUserNotificationCenter.current().setNotificationCategories([timerCategory])
+        let wifiConnectAction = UNNotificationAction(
+            identifier: AppConstants.Notifications.wifiConnectAction,
+            title: L10n.shared.wifiNotificationConnect,
+            options: [.foreground]
+        )
+        let wifiCategory = UNNotificationCategory(
+            identifier: AppConstants.Notifications.wifiDetectedCategory,
+            actions: [wifiConnectAction, dismissAction],
+            intentIdentifiers: [],
+            options: []
+        )
+
+        UNUserNotificationCenter.current().setNotificationCategories([timerCategory, wifiCategory])
         UNUserNotificationCenter.current().delegate = self
     }
 
-    private func checkAuthorizationStatus() {
+    /// Updates the cached status after the user may have changed System Settings.
+    public func refreshAuthorizationStatus() {
+        guard !Self.isRunningTests else { return }
         UNUserNotificationCenter.current().getNotificationSettings { [weak self] settings in
             let authorized = settings.authorizationStatus == .authorized
             Task { @MainActor [weak self] in
@@ -204,18 +261,33 @@ extension NotificationManager: UNUserNotificationCenterDelegate {
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
         let actionId = response.actionIdentifier
+        // Extract Sendable values before hopping to the main actor; the
+        // notification response itself is not Sendable under Swift 6.
+        let wifiTarget = Self.wifiTarget(from: response)
         Task { @MainActor [weak self] in
             switch actionId {
             case AppConstants.Notifications.restartAction:
                 self?.onRestartRequested?()
-            case UNNotificationDefaultActionIdentifier:
-                // User tapped the notification itself
-                break
+            case AppConstants.Notifications.wifiConnectAction:
+                if let wifiTarget {
+                    self?.onWiFiConnectRequested?(wifiTarget.id, wifiTarget.ssid)
+                }
             default:
                 break
             }
         }
         completionHandler()
+    }
+
+    /// Reads the exact target the notification offered to connect to.
+    nonisolated private static func wifiTarget(from response: UNNotificationResponse) -> (id: UUID, ssid: String)? {
+        let content = response.notification.request.content
+        guard content.categoryIdentifier == AppConstants.Notifications.wifiDetectedCategory,
+              let rawID = content.userInfo[AppConstants.Notifications.wifiProfileIDKey] as? String,
+              let id = UUID(uuidString: rawID),
+              let ssid = content.userInfo[AppConstants.Notifications.wifiSSIDKey] as? String
+        else { return nil }
+        return (id, ssid)
     }
 
     nonisolated public func userNotificationCenter(

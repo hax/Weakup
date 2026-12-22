@@ -19,9 +19,10 @@ struct LoggerCategoryTests {
             .notifications,
             .hotkey,
             .history,
-            .preferences
+            .preferences,
+            .wifi
         ]
-        #expect(categories.count == 7, "Should have exactly 7 log categories")
+        #expect(categories.count == 8, "Should have exactly 8 log categories")
     }
 
     @Test("General category exists")
@@ -66,12 +67,18 @@ struct LoggerCategoryTests {
         #expect(category == .preferences)
     }
 
+    @Test("Wi-Fi category exists")
+    func wifiCategoryExists() {
+        let category = Logger.Category.wifi
+        #expect(category == .wifi)
+    }
+
     // Category Logger Property Tests (LOG-002)
 
     @Test("Each category has a logger")
     func eachCategoryHasALogger() {
         let categories: [Logger.Category] = [
-            .general, .power, .timer, .notifications, .hotkey, .history, .preferences
+            .general, .power, .timer, .notifications, .hotkey, .history, .preferences, .wifi
         ]
         for category in categories {
             // Accessing the logger property should not crash

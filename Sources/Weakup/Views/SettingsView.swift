@@ -11,10 +11,13 @@ struct SettingsView: View {
     @StateObject private var launchAtLoginManager = LaunchAtLoginManager.shared
     @StateObject private var hotkeyManager = HotkeyManager.shared
     @StateObject private var closedLidManager = ClosedLidSleepManager.shared
+    @StateObject private var wifiManager = WiFiAutoConnectManager.shared
+    @StateObject private var notificationManager = NotificationManager.shared
     @State private var selectedDuration = 0
     @State private var showCustomDuration = false
     @State private var customHours = 0
     @State private var customMinutes = 30
+    @State private var showWiFiSettings = false
     @State private var showRemoveAuthorizationConfirm = false
 
     /// Use centralized preset durations
@@ -45,6 +48,8 @@ struct SettingsView: View {
                 Divider()
                 closedLidSection
                 Divider()
+                wifiAutoConnectSection
+                Divider()
                 shortcutHintSection
             }
             .padding(20)
@@ -55,6 +60,9 @@ struct SettingsView: View {
         .preferredColorScheme(themeManager.effectiveColorScheme)
         .sheet(isPresented: $showCustomDuration) {
             customDurationSheet
+        }
+        .sheet(isPresented: $showWiFiSettings) {
+            WiFiSettingsView(manager: wifiManager, notifications: notificationManager)
         }
         .alert(l10n.closedLidRemoveAuthorization, isPresented: $showRemoveAuthorizationConfirm) {
             Button(l10n.cancel, role: .cancel) {}
@@ -369,6 +377,56 @@ struct SettingsView: View {
             return l10n.closedLidVerificationFailed(detail: detail)
         case let .restoreFailed(detail):
             return l10n.closedLidRestoreFailed(detail: detail)
+        }
+    }
+
+    // MARK: Wi-Fi Auto-Connect
+
+    private var wifiAutoConnectSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(l10n.wifiAutoConnect)
+                    .font(.subheadline)
+                Spacer()
+                Toggle(
+                    l10n.wifiAutoConnect,
+                    isOn: Binding(
+                        get: { wifiManager.isEnabled },
+                        set: { wifiManager.setEnabled($0) }
+                    )
+                )
+                .labelsHidden()
+                .toggleStyle(.switch)
+            }
+
+            Text(l10n.wifiAutoConnectDescription)
+                .font(.caption2)
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Text(wifiStatusText(wifiManager.lastStatus, l10n: l10n))
+                .font(.caption2)
+                .foregroundColor(wifiStatusColor)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Button(l10n.wifiManageNetworks) {
+                showWiFiSettings = true
+            }
+            .font(.caption2)
+            .buttonStyle(.link)
+        }
+    }
+
+    private var wifiStatusColor: Color {
+        switch wifiManager.lastStatus {
+        case .failed:
+            return .red
+        case .connected:
+            return .green
+        case .associationUnavailable, .verificationUnavailable, .notificationsUnavailable:
+            return .orange
+        default:
+            return .secondary
         }
     }
 

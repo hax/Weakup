@@ -709,4 +709,282 @@ extension L10n {
     public func closedLidRestoreFailed(detail: String) -> String {
         String(format: string(forKey: "closed_lid_restore_failed"), detail)
     }
+
+    // MARK: Wi-Fi Auto-Connect
+
+    public var wifiAutoConnect: String {
+        string(forKey: "wifi_auto_connect")
+    }
+
+    public var wifiAutoConnectDescription: String {
+        string(forKey: "wifi_auto_connect_description")
+    }
+
+    public var wifiManageNetworks: String {
+        string(forKey: "wifi_manage_networks")
+    }
+
+    public var wifiManageTitle: String {
+        string(forKey: "wifi_manage_title")
+    }
+
+    public var wifiAddNetwork: String {
+        string(forKey: "wifi_add_network")
+    }
+
+    public var wifiAddCompany: String {
+        string(forKey: "wifi_add_company")
+    }
+
+    public var wifiAddHome: String {
+        string(forKey: "wifi_add_home")
+    }
+
+    public var wifiAddMobile: String {
+        string(forKey: "wifi_add_mobile")
+    }
+
+    public var wifiAddCustom: String {
+        string(forKey: "wifi_add_custom")
+    }
+
+    public var wifiProfilesEmpty: String {
+        string(forKey: "wifi_profiles_empty")
+    }
+
+    public var wifiProfileLabel: String {
+        string(forKey: "wifi_profile_label")
+    }
+
+    public var wifiProfileSSID: String {
+        string(forKey: "wifi_profile_ssid")
+    }
+
+    public var wifiProfileSSIDPlaceholder: String {
+        string(forKey: "wifi_profile_ssid_placeholder")
+    }
+
+    public var wifiProfileLabelPlaceholder: String {
+        string(forKey: "wifi_profile_label_placeholder")
+    }
+
+    public var wifiProfileSignal: String {
+        string(forKey: "wifi_profile_signal")
+    }
+
+    public var wifiProfileSignalHint: String {
+        string(forKey: "wifi_profile_signal_hint")
+    }
+
+    public var wifiProfileAction: String {
+        string(forKey: "wifi_profile_action")
+    }
+
+    public var wifiModeAutomatic: String {
+        string(forKey: "wifi_mode_automatic")
+    }
+
+    public var wifiModeNotify: String {
+        string(forKey: "wifi_mode_notify")
+    }
+
+    public var wifiProfileIsMobile: String {
+        string(forKey: "wifi_profile_is_mobile")
+    }
+
+    public var wifiProfileIsMobileHint: String {
+        string(forKey: "wifi_profile_is_mobile_hint")
+    }
+
+    public var wifiKindMobile: String {
+        string(forKey: "wifi_kind_mobile")
+    }
+
+    public var wifiKindFixed: String {
+        string(forKey: "wifi_kind_fixed")
+    }
+
+    public var wifiProfilePassword: String {
+        string(forKey: "wifi_profile_password")
+    }
+
+    public var wifiProfilePasswordHint: String {
+        string(forKey: "wifi_profile_password_hint")
+    }
+
+    public var wifiProfilePasswordSaved: String {
+        string(forKey: "wifi_profile_password_saved")
+    }
+
+    public var wifiProfilePasswordRemove: String {
+        string(forKey: "wifi_profile_password_remove")
+    }
+
+    public var wifiProfileDelete: String {
+        string(forKey: "wifi_profile_delete")
+    }
+
+    public var wifiProfileEdit: String {
+        string(forKey: "wifi_profile_edit")
+    }
+
+    public var wifiProfileSave: String {
+        string(forKey: "wifi_profile_save")
+    }
+
+    public var wifiProfileAddTitle: String {
+        string(forKey: "wifi_profile_add_title")
+    }
+
+    public var wifiProfileEditTitle: String {
+        string(forKey: "wifi_profile_edit_title")
+    }
+
+    public var wifiProfileMissingSSID: String {
+        string(forKey: "wifi_profile_missing_ssid")
+    }
+
+    public var wifiProfileDeleteConfirmTitle: String {
+        string(forKey: "wifi_profile_delete_confirm_title")
+    }
+
+    public func wifiProfileDeleteConfirmMessage(label: String) -> String {
+        String(format: string(forKey: "wifi_profile_delete_confirm_message"), label)
+    }
+
+    public func wifiScanIntervalHint(seconds: Int) -> String {
+        String(format: string(forKey: "wifi_scan_interval_hint"), seconds)
+    }
+
+    public var wifiStatusDisabled: String {
+        string(forKey: "wifi_status_disabled")
+    }
+
+    public var wifiStatusWaitingForSleepPrevention: String {
+        string(forKey: "wifi_status_waiting_for_sleep_prevention")
+    }
+
+    public var wifiStatusIdle: String {
+        string(forKey: "wifi_status_idle")
+    }
+
+    public var wifiStatusScanning: String {
+        string(forKey: "wifi_status_scanning")
+    }
+
+    public var wifiStatusNoCandidates: String {
+        string(forKey: "wifi_status_no_candidates")
+    }
+
+    public func wifiStatusConnecting(ssid: String) -> String {
+        String(format: string(forKey: "wifi_status_connecting"), ssid)
+    }
+
+    public func wifiStatusConnected(ssid: String) -> String {
+        String(format: string(forKey: "wifi_status_connected"), ssid)
+    }
+
+    public var wifiStatusAssociationUnavailable: String {
+        string(forKey: "wifi_status_association_unavailable")
+    }
+
+    public func wifiStatusVerificationUnavailable(ssid: String) -> String {
+        String(format: string(forKey: "wifi_status_verification_unavailable"), ssid)
+    }
+
+    public func wifiStatusNotified(ssid: String) -> String {
+        String(format: string(forKey: "wifi_status_notified"), ssid)
+    }
+
+    public func wifiStatusNotificationsUnavailable(ssid: String) -> String {
+        String(format: string(forKey: "wifi_status_notifications_unavailable"), ssid)
+    }
+
+    public func wifiStatusFailed(ssid: String, message: String) -> String {
+        String(format: string(forKey: "wifi_status_failed"), ssid, message)
+    }
+
+    public func wifiStatusScanFailed(message: String) -> String {
+        String(format: string(forKey: "wifi_status_scan_failed"), message)
+    }
+
+    public var wifiNotificationTitle: String {
+        string(forKey: "wifi_notification_title")
+    }
+
+    public func wifiNotificationBody(label: String, ssid: String, signal: Int) -> String {
+        String(format: string(forKey: "wifi_notification_body"), label, ssid, signal)
+    }
+
+    public var wifiNotificationConnect: String {
+        string(forKey: "wifi_notification_connect")
+    }
+
+    public var wifiNotificationsOffHint: String {
+        string(forKey: "wifi_notifications_off_hint")
+    }
+
+    public func wifiCurrentNetwork(ssid: String) -> String {
+        String(format: string(forKey: "wifi_current_network"), ssid)
+    }
+
+    public var wifiCurrentNetworkUnknown: String {
+        string(forKey: "wifi_current_network_unknown")
+    }
+
+    public var wifiScanNow: String {
+        string(forKey: "wifi_scan_now")
+    }
+
+    public var wifiDone: String {
+        string(forKey: "wifi_done")
+    }
+
+    public var wifiConnectionTimeout: String {
+        string(forKey: "wifi_connection_timeout")
+    }
+
+    public func wifiSignalValue(dbm: Int) -> String {
+        String(format: string(forKey: "wifi_signal_value"), dbm)
+    }
+
+    public var wifiAddCurrentNetwork: String {
+        string(forKey: "wifi_add_current_network")
+    }
+
+    public var wifiProfileDuplicateSSID: String {
+        string(forKey: "wifi_profile_duplicate_ssid")
+    }
+
+    public var wifiCurrentNetworkUnavailable: String {
+        string(forKey: "wifi_current_network_unavailable")
+    }
+
+    public func wifiCurrentNetworkSuggested(ssid: String) -> String {
+        String(format: string(forKey: "wifi_current_network_suggested"), ssid)
+    }
+
+    public var wifiProfileSSIDSuggestionHint: String {
+        string(forKey: "wifi_profile_ssid_suggestion_hint")
+    }
+
+    public var wifiLabelPresets: String {
+        string(forKey: "wifi_label_presets")
+    }
+
+    public func wifiProfileCurrentSignal(dbm: Int) -> String {
+        String(format: string(forKey: "wifi_profile_current_signal"), dbm)
+    }
+
+    public var wifiProfileSignalReading: String {
+        string(forKey: "wifi_profile_signal_reading")
+    }
+
+    public var wifiProfileSignalUnavailable: String {
+        string(forKey: "wifi_profile_signal_unavailable")
+    }
+
+    public var wifiProfileSignalNeedsSSID: String {
+        string(forKey: "wifi_profile_signal_needs_ssid")
+    }
 }

@@ -41,6 +41,10 @@ public enum Logger {
         os.Logger(subsystem: subsystem, category: "preferences")
     }
 
+    private static var wifi: os.Logger {
+        os.Logger(subsystem: subsystem, category: "wifi")
+    }
+
     // Log Levels
 
     /// Log a debug message.
@@ -103,6 +107,7 @@ public enum Logger {
         case hotkey
         case history
         case preferences
+        case wifi
 
         var logger: os.Logger {
             switch self {
@@ -113,6 +118,7 @@ public enum Logger {
             case .hotkey: Logger.hotkey
             case .history: Logger.history
             case .preferences: Logger.preferences
+            case .wifi: Logger.wifi
             }
         }
     }

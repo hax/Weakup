@@ -19,6 +19,8 @@ let package = Package(
                 .linkedFramework("Foundation"),
                 .linkedFramework("IOKit"),
                 .linkedFramework("UserNotifications"),
+                .linkedFramework("CoreWLAN"),
+                .linkedFramework("Security"),
             ]
         ),
         // Main executable
