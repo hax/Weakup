@@ -6,7 +6,7 @@ This guide covers setting up and developing Weakup.
 
 - macOS 13.0 (Ventura) or later
 - Xcode Command Line Tools
-- Swift 6.0+
+- Swift 6.4.3 (pinned in `.swift-version`)
 
 ### Installing Prerequisites
 
@@ -16,8 +16,16 @@ xcode-select --install
 
 # Verify Swift version
 swift --version
-# Should show Swift 6.0 or later
+# Should show Apple Swift version 6.4.3
 ```
+
+The repository pins its local toolchain in [`.swift-version`](../.swift-version).
+If you use [swiftly](https://swiftly.dev), it selects that toolchain for every
+`swift` command automatically (`swiftly install 6.4.3` if it is missing).
+`build.sh` invokes `swift` so the pin is respected; use `SWIFT_CMD` to point at
+another toolchain if needed. CI uses the Swift shipped with the runner's Xcode
+instead of requiring an exact match. `build.sh` prints a warning when the active
+Swift differs from the pin but still builds with it.
 
 ## Getting Started
 
@@ -360,6 +368,13 @@ chmod +x build.sh
 # Check Swift version
 swift --version
 
-# Update Xcode Command Line Tools if needed
-xcode-select --install
+# Install the pinned toolchain with swiftly
+swiftly install 6.4.3
+
+# Or build with a different toolchain explicitly
+SWIFT_CMD=/path/to/swift ./build.sh
+
+# CI / Xcode toolchain fallback
+# The workflows use xcrun swift from the runner's current Xcode.
+xcrun swift --version
 ```

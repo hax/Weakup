@@ -17,6 +17,7 @@ Packages/
 # Build Results
 *.app
 *.dSYM
+/Weakup.app.zip
 
 # Editor
 .idea/

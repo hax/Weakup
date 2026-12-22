@@ -1,15 +1,14 @@
 #!/bin/bash
 set -e
 
-SWIFT_CMD=${SWIFT_CMD:-"xcrun swift"}
+SWIFT_CMD=${SWIFT_CMD:-"swift"}
 SWIFT_VERSION_FILE="$(pwd)/.swift-version"
 if [ -f "$SWIFT_VERSION_FILE" ]; then
     REQUIRED_SWIFT_VERSION=$(cat "$SWIFT_VERSION_FILE" | tr -d '[:space:]')
-    CURRENT_SWIFT_VERSION=$($SWIFT_CMD --version | awk '/Apple Swift version/ {print $4}')
-    if [[ "$CURRENT_SWIFT_VERSION" != "$REQUIRED_SWIFT_VERSION"* ]]; then
-        echo "Swift version mismatch. Required: $REQUIRED_SWIFT_VERSION, Current: $CURRENT_SWIFT_VERSION"
-        echo "Set SWIFT_CMD to point to the correct Swift toolchain"
-        exit 1
+    CURRENT_SWIFT_VERSION=$("$SWIFT_CMD" --version | awk '/Apple Swift version/ {print $4}')
+    if [[ "$CURRENT_SWIFT_VERSION" != "$REQUIRED_SWIFT_VERSION" ]]; then
+        echo "Warning: .swift-version pins Swift $REQUIRED_SWIFT_VERSION, but $SWIFT_CMD is $CURRENT_SWIFT_VERSION."
+        echo "         Building with the current toolchain. Install the pin with: swiftly install $REQUIRED_SWIFT_VERSION"
     fi
 fi
 
@@ -32,7 +31,7 @@ BUILD_NUMBER="${BUILD_NUMBER:-1}"
 echo "Building Weakup v$APP_VERSION (build $BUILD_NUMBER)..."
 
 # Build project
-$SWIFT_CMD build -c release --disable-sandbox
+"$SWIFT_CMD" build -c release --disable-sandbox
 
 # Create app bundle
 APP_NAME="Weakup.app"
