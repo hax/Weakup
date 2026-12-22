@@ -4,7 +4,7 @@ This file provides context for AI assistants working on the Weakup codebase.
 
 ## Project Overview
 
-**Weakup** is a macOS menu bar application that prevents system sleep. It's a lightweight utility similar to Amphetamine or Caffeine, built with Swift 6.0 using SwiftUI and AppKit.
+**Weakup** is a macOS menu bar application that prevents system sleep. It's a lightweight utility similar to Amphetamine or Caffeine, built with Swift 6.4.3 (pinned in `.swift-version`) using SwiftUI and AppKit.
 
 ### Key Features
 - One-click sleep prevention toggle
@@ -17,6 +17,8 @@ This file provides context for AI assistants working on the Weakup codebase.
 - Timer expiry notifications
 - Launch at login support
 - Menu bar only (no dock icon)
+- Optional closed-lid sleep prevention (`pmset disablesleep`) with a one-time, tightly scoped administrator authorization
+- Wi-Fi auto-connect profiles with custom labels, per-profile RSSI thresholds, and automatic / notify-only actions
 
 ## Architecture
 
@@ -43,6 +45,11 @@ The project is split into two targets:
 | `NotificationManager` | `Sources/WeakupCore/Utilities/NotificationManager.swift` | System notifications |
 | `ActivityHistoryManager` | `Sources/WeakupCore/Utilities/ActivityHistoryManager.swift` | Session tracking |
 | `LaunchAtLoginManager` | `Sources/WeakupCore/Utilities/LaunchAtLoginManager.swift` | Login item |
+| `ClosedLidSleepManager` | `Sources/WeakupCore/Utilities/ClosedLidSleepManager.swift` | Closed-lid sleep flag, scoped sudoers authorization, crash recovery |
+| `WiFiAutoConnectManager` | `Sources/WeakupCore/Utilities/WiFiAutoConnectManager.swift` | Periodic Wi-Fi scanning, rule evaluation, connect / notify actions |
+| `WiFiProfile` | `Sources/WeakupCore/Models/WiFiProfile.swift` | Wi-Fi profile model and pure rule evaluator |
+| `WiFiServices` | `Sources/WeakupCore/Utilities/WiFiServices.swift` | CoreWLAN directed scanner and `networksetup` connector |
+| `WiFiPasswordStore` | `Sources/WeakupCore/Utilities/WiFiPasswordStore.swift` | Per-profile Wi-Fi passwords in the macOS Keychain |
 | `Logger` | `Sources/WeakupCore/Utilities/Logger.swift` | Centralized logging |
 | `UserDefaultsKeys` | `Sources/WeakupCore/Utilities/UserDefaultsKeys.swift` | UserDefaults key management |
 | `Constants` | `Sources/WeakupCore/Utilities/Constants.swift` | App-wide constants |
@@ -61,6 +68,8 @@ HotkeyManager.shared.currentConfig
 NotificationManager.shared.notificationsEnabled
 ActivityHistoryManager.shared.sessions
 LaunchAtLoginManager.shared.isEnabled
+ClosedLidSleepManager.shared.isEnabled
+WiFiAutoConnectManager.shared.isEnabled
 ```
 
 ### Localization
@@ -109,6 +118,32 @@ All UI-related code and managers use `@MainActor` for thread safety:
 public final class CaffeineViewModel: ObservableObject { ... }
 ```
 
+### 6. Closed-Lid Sleep Uses a Scoped Sudoers Grant
+
+Weakup uses `pmset -a disablesleep` to prevent lid-close sleep. The first
+activation shows a native admin dialog that installs a per-user rule at
+`/etc/sudoers.d/weakup-disablesleep-<uid>` (root:wheel, 0440) permitting exactly
+two commands. Later toggles use non-interactive `sudo` with an argv array (no
+shell). `ClosedLidSleepManager` serializes power-setting changes and writes a
+recovery marker before enabling the flag so the next launch can retry. See
+[`docs/POWER_AND_WIFI.md`](docs/POWER_AND_WIFI.md).
+
+### 7. Wi-Fi Auto-Connect Uses Directed Scans Only
+
+`WiFiAutoConnectManager` scans only for user-configured SSIDs with CoreWLAN
+(`scanForNetworks(withSSID:includeHidden:)`), so it needs neither Location
+permission nor nearby-network enumeration. `WiFiRuleEvaluator` is a pure
+function for threshold and ranking rules. Joining uses `networksetup` and then
+polls `currentSSID` to verify the association. Passwords live in the Keychain,
+never UserDefaults. Notify-only profiles use a notification category with a
+Connect action. Auto-connect only runs while sleep prevention is active. Each
+profile is either a mobile hotspot or a fixed network; while connected, only
+the opposite kind is scanned. If macOS hides the current connection, automation
+pauses and the preferred-network hint is only shown in the Wi-Fi settings.
+After a switch the network just left is
+suppressed until it has been continuously undetected for the configured
+duration (default 10 minutes, in memory only).
+
 ## Important File Locations
 
 ```
@@ -118,13 +153,15 @@ Sources/
 │   │   └── AppDelegate.swift
 │   ├── Views/
 │   │   ├── SettingsView.swift
+│   │   ├── WiFiSettingsView.swift
 │   │   ├── HistoryView.swift
 │   │   └── OnboardingView.swift
 │   ├── main.swift          # Entry point
 │   └── *.lproj/            # Localization strings (8 languages)
 └── WeakupCore/             # Business Logic Library
     ├── Models/
-    │   └── ActivitySession.swift
+    │   ├── ActivitySession.swift
+    │   └── WiFiProfile.swift
     ├── Protocols/
     │   └── NotificationManaging.swift
     ├── Utilities/
@@ -135,6 +172,10 @@ Sources/
     │   ├── NotificationManager.swift
     │   ├── ActivityHistoryManager.swift
     │   ├── LaunchAtLoginManager.swift
+    │   ├── ClosedLidSleepManager.swift
+    │   ├── WiFiAutoConnectManager.swift
+    │   ├── WiFiServices.swift
+    │   ├── WiFiPasswordStore.swift
     │   ├── Logger.swift
     │   ├── UserDefaultsKeys.swift
     │   ├── Constants.swift
@@ -385,6 +426,10 @@ All public interfaces have documentation comments. Key classes:
 - `HotkeyManager`: Keyboard shortcut management with conflict detection
 - `ActivityHistoryManager`: Session tracking with export/import
 - `NotificationManager`: System notification handling
+- `ClosedLidSleepManager`: Closed-lid sleep flag, sudoers grant, crash recovery
+- `WiFiAutoConnectManager`: Wi-Fi rule monitoring, connect and notify actions
+- `WiFiProfile` / `WiFiRuleEvaluator`: Wi-Fi profile model and pure candidate evaluation
+- `WiFiScanning` / `WiFiConnecting`: CoreWLAN scanner and `networksetup` connector protocols
 - `Logger`: Centralized logging with Apple's unified logging system
 - `UserDefaultsKeys`: Centralized UserDefaults key management
 - `Constants`: Application-wide constants and configuration values
@@ -411,7 +456,7 @@ Logger.timerStarted(duration: 3600)
 Logger.sessionStarted(timerMode: true)
 ```
 
-**Categories**: general, power, timer, notifications, hotkey, history, preferences
+**Categories**: general, power, timer, notifications, hotkey, history, preferences, wifi
 
 ### UserDefaultsKeys
 

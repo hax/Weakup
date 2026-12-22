@@ -12,6 +12,9 @@ This directory contains screenshots for the Weakup README and documentation.
 | `timer-active.png` | Timer countdown active |
 | `dark-theme.png` | Settings view in dark theme |
 | `light-theme.png` | Settings view in light theme |
+| `settings-new-features.png` | Closed-lid sleep and Wi-Fi auto-connect settings |
+| `wifi-auto-connect.png` | Wi-Fi auto-connect profiles manager |
+| `wifi-profile-editor.png` | Wi-Fi profile editor showing current signal and a suggested SSID |
 
 ## Generating Screenshots
 

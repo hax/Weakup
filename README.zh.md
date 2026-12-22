@@ -7,7 +7,7 @@
 [![codecov](https://codecov.io/gh/Zzzode/weakup/branch/main/graph/badge.svg)](https://codecov.io/gh/Zzzode/weakup)
 ![macOS](https://img.shields.io/badge/macOS-13%2B-blue)
 ![License](https://img.shields.io/badge/license-Apache%202.0-blue)
-![Swift](https://img.shields.io/badge/Swift-6.0-orange)
+![Swift](https://img.shields.io/badge/Swift-6.4.3-orange)
 
 > **关于代码覆盖率**：覆盖率徽章仅反映 WeakupCore（业务逻辑层）的测试覆盖率。Weakup 目标中的 UI 代码通过 XCUITest 单独测试，不包含在覆盖率统计中。
 
@@ -31,6 +31,8 @@
 - **多语言支持** - 支持 8 种语言实时切换
 - **开机自启** - 可选择随登录自动启动
 - **通知提醒** - 计时结束时可发送通知
+- **合盖防休眠** - 可选强力模式：通过一次性的、范围严格受限的管理员授权，让 Mac 在合盖时保持运行
+- **Wi-Fi 自动连接** - 仅在防止休眠开启时运行，在移动热点与固定网络之间切换；每组规则可设置最低信号阈值，并选择自动连接或仅提醒
 - **新手引导** - 首次启动引导
 - **SwiftUI + AppKit** - 现代简洁的代码库
 
@@ -144,6 +146,7 @@ open Weakup.app
 - [代码签名](docs/CODE_SIGNING.md) - 代码签名和公证指南
 - [Homebrew](docs/HOMEBREW.md) - Homebrew 安装指南
 - [隐私](docs/PRIVACY.md) - 隐私政策
+- [合盖防休眠与 Wi-Fi 自动连接](docs/POWER_AND_WIFI.md) - 权限模型、Wi-Fi 规则与限制
 
 ## 贡献
 
