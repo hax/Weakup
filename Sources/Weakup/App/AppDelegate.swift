@@ -17,14 +17,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let hotkeyManager = HotkeyManager.shared
     private let historyManager = ActivityHistoryManager.shared
     private let onboardingManager = OnboardingManager.shared
+    private let closedLidSleepManager = ClosedLidSleepManager.shared
     private var viewModelObserver: Any?
     private var lastIsActive = false
+    private var didRequestQuitFromMenu = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         setupStatusBar()
         setupHotkeys()
         setupIconChangeCallback()
         setupViewModelObserver()
+        closedLidSleepManager.bootstrap()
+        closedLidSleepManager.setSleepPreventionActive(viewModel.isActive)
 
         // Initialize lastIsActive state
         lastIsActive = viewModel.isActive
@@ -63,15 +67,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let menu = NSMenu()
         menu.addItem(NSMenuItem(title: L10n.shared.menuSettings, action: #selector(showSettings), keyEquivalent: ","))
         menu.addItem(NSMenuItem.separator())
-        menu.addItem(NSMenuItem(
+        let quitItem = NSMenuItem(
             title: L10n.shared.menuQuit,
-            action: #selector(NSApplication.terminate(_:)),
+            action: #selector(quitFromMenu),
             keyEquivalent: "q"
-        ))
+        )
+        quitItem.target = self
+        menu.addItem(quitItem)
 
         statusItem.menu = menu
         statusItem.button?.performClick(nil)
         statusItem.menu = nil // Clear menu so left-click works again
+    }
+
+    @objc private func quitFromMenu() {
+        didRequestQuitFromMenu = true
+        NSApp.terminate(nil)
     }
 
     private func setupHotkeys() {
@@ -123,7 +134,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let hostingController = NSHostingController(rootView: rootView)
 
             let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 340, height: 480),
+                contentRect: NSRect(x: 0, y: 0, width: 340, height: 560),
                 styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
                 backing: .buffered,
                 defer: false
@@ -160,8 +171,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         viewModelObserver = viewModel.objectWillChange.sink { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                updateStatusIcon()
-                handleStateChange()
+                self.updateStatusIcon()
+                self.handleStateChange()
             }
         }
     }
@@ -180,6 +191,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             lastIsActive = viewModel.isActive
         }
+        closedLidSleepManager.setSleepPreventionActive(viewModel.isActive)
     }
 
     private func updateStatusIcon() {
@@ -201,6 +213,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        // Lowering SleepDisabled needs a short privileged command. Give
+        // it time to run instead of risking a Mac that stays awake after quit.
+        guard closedLidSleepManager.requiresRestoreOnTermination else {
+            return .terminateNow
+        }
+
+        Task { @MainActor [weak self] in
+            guard let self else {
+                sender.reply(toApplicationShouldTerminate: true)
+                return
+            }
+            if self.viewModel.isActive {
+                self.viewModel.stop()
+            }
+            await self.closedLidSleepManager.restoreForTermination()
+            if self.didRequestQuitFromMenu, self.closedLidSleepManager.hasPendingRestore {
+                let alert = NSAlert()
+                alert.alertStyle = .warning
+                alert.messageText = L10n.shared.closedLidQuitRestoreWarning
+                alert.informativeText = L10n.shared.closedLidQuitRestoreDetail
+                alert.addButton(withTitle: L10n.shared.menuQuit)
+                alert.runModal()
+            }
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
     }
 
     func applicationWillTerminate(_ notification: Notification) {

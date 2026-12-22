@@ -31,6 +31,14 @@ public enum UserDefaultsKeys {
     /// Whether to show countdown in the menu bar.
     public static let showCountdownInMenuBar = "WeakupShowCountdownInMenuBar"
 
+    // Closed-Lid Sleep Keys
+
+    /// Whether "keep awake with the lid closed" is enabled.
+    public static let closedLidSleepEnabled = "WeakupClosedLidSleepEnabled"
+
+    /// Crash marker: whether Weakup raised the system-wide SleepDisabled flag.
+    public static let closedLidSleepOwnsFlag = "WeakupClosedLidSleepOwnsFlag"
+
     // Notification Keys
 
     /// Whether notifications are enabled for timer expiry.
@@ -69,6 +77,8 @@ public enum UserDefaultsKeys {
         timerMode,
         timerDuration,
         showCountdownInMenuBar,
+        closedLidSleepEnabled,
+        closedLidSleepOwnsFlag,
         notificationsEnabled,
         language,
         theme,
