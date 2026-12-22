@@ -1,7 +1,7 @@
 #!/bin/bash
 set -e
 
-SWIFT_CMD=${SWIFT_CMD:-"xcrun swift"}
+SWIFT_CMD=${SWIFT_CMD:-"swift"}
 SWIFT_VERSION_FILE="$(pwd)/.swift-version"
 
 version_at_least() {
@@ -20,7 +20,7 @@ version_at_least() {
 
 if [ -f "$SWIFT_VERSION_FILE" ]; then
     MINIMUM_SWIFT_VERSION=$(tr -d '[:space:]' < "$SWIFT_VERSION_FILE")
-    CURRENT_SWIFT_VERSION=$($SWIFT_CMD --version | awk '/Apple Swift version/ {print $4}')
+    CURRENT_SWIFT_VERSION=$("$SWIFT_CMD" --version | awk '/Apple Swift version/ {print $4}')
     if ! version_at_least "$CURRENT_SWIFT_VERSION" "$MINIMUM_SWIFT_VERSION"; then
         echo "Swift version too old. Minimum: $MINIMUM_SWIFT_VERSION, Current: $CURRENT_SWIFT_VERSION"
         echo "Set SWIFT_CMD to a Swift $MINIMUM_SWIFT_VERSION or later toolchain"
@@ -47,7 +47,7 @@ BUILD_NUMBER="${BUILD_NUMBER:-1}"
 echo "Building Weakup v$APP_VERSION (build $BUILD_NUMBER)..."
 
 # Build project
-$SWIFT_CMD build -c release --disable-sandbox
+"$SWIFT_CMD" build -c release --disable-sandbox
 
 # Create app bundle
 APP_NAME="Weakup.app"

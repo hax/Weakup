@@ -19,6 +19,11 @@ swift --version
 # Should show Swift 6.2.3 or later
 ```
 
+The minimum Swift version is recorded in [`.swift-version`](../.swift-version).
+[swiftly](https://swiftly.dev) uses it to select the local toolchain by default;
+set `SWIFT_CMD` to the path of a newer Swift executable if needed. CI uses the
+Swift supplied by the selected Xcode without requiring an exact version match.
+
 ## Getting Started
 
 ### Clone the Repository
@@ -360,6 +365,13 @@ chmod +x build.sh
 # Check Swift version
 swift --version
 
-# Update Xcode Command Line Tools if needed
-xcode-select --install
+# Install the minimum toolchain with swiftly
+swiftly install 6.2.3
+
+# Or build with a different toolchain explicitly
+SWIFT_CMD=/path/to/swift ./build.sh
+
+# CI / Xcode toolchain fallback
+# The workflows use xcrun swift from the runner's current Xcode.
+xcrun swift --version
 ```
