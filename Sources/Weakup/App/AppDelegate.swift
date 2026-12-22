@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let historyManager = ActivityHistoryManager.shared
     private let onboardingManager = OnboardingManager.shared
     private let closedLidSleepManager = ClosedLidSleepManager.shared
+    private let wifiAutoConnectManager = WiFiAutoConnectManager.shared
     private var viewModelObserver: Any?
     private var lastIsActive = false
     private var didRequestQuitFromMenu = false
@@ -29,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         setupViewModelObserver()
         closedLidSleepManager.bootstrap()
         closedLidSleepManager.setSleepPreventionActive(viewModel.isActive)
+        setupWiFiAutoConnect()
 
         // Initialize lastIsActive state
         lastIsActive = viewModel.isActive
@@ -37,6 +39,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if onboardingManager.shouldShowOnboarding {
             showOnboarding()
         }
+    }
+
+    private func setupWiFiAutoConnect() {
+        // A notification action for a detected Wi-Fi network joins that network.
+        NotificationManager.shared.onWiFiConnectRequested = { [weak self] profileID, ssid in
+            Task { @MainActor [weak self] in
+                await self?.wifiAutoConnectManager.connectToProfile(id: profileID, expectedSSID: ssid)
+            }
+        }
+        wifiAutoConnectManager.setSleepPreventionActive(viewModel.isActive)
     }
 
     private func setupStatusBar() {
@@ -254,6 +266,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             lastIsActive = viewModel.isActive
         }
         closedLidSleepManager.setSleepPreventionActive(viewModel.isActive)
+        wifiAutoConnectManager.setSleepPreventionActive(viewModel.isActive)
     }
 
     private func updateStatusIcon() {
@@ -278,6 +291,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        // Stop background Wi-Fi checks before shutting down.
+        wifiAutoConnectManager.stop()
+
         // Lowering SleepDisabled needs a short privileged command. Give
         // it time to run instead of risking a Mac that stays awake after quit.
         guard closedLidSleepManager.requiresRestoreOnTermination else {
@@ -307,6 +323,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        wifiAutoConnectManager.stop()
         // Ensure sleep prevention is released on quit
         viewModel.stop()
         // Close windows if open

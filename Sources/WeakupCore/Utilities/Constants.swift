@@ -92,6 +92,26 @@ public enum AppConstants {
 
         /// Action identifier for dismiss action.
         public static let dismissAction = "DISMISS"
+
+        /// Category identifier for "Wi-Fi network detected" notifications.
+        public static let wifiDetectedCategory = "WIFI_DETECTED"
+
+        /// Action identifier for joining the detected Wi-Fi network.
+        public static let wifiConnectAction = "WIFI_CONNECT"
+
+        /// User info key holding the Wi-Fi profile UUID.
+        public static let wifiProfileIDKey = "wifiProfileID"
+
+        /// User info key holding the exact network named by the notification.
+        public static let wifiSSIDKey = "wifiSSID"
+
+        /// Prefix for Wi-Fi detection notification identifiers.
+        public static let wifiNotificationIdentifierPrefix = "com.weakup.wifi."
+
+        /// Returns the notification identifier for a Wi-Fi profile.
+        public static func wifiNotificationIdentifier(for profileID: UUID) -> String {
+            wifiNotificationIdentifierPrefix + profileID.uuidString
+        }
     }
 
     // Hotkey

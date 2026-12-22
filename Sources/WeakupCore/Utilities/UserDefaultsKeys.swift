@@ -42,6 +42,14 @@ public enum UserDefaultsKeys {
     /// Crash marker: whether Weakup raised the system-wide SleepDisabled flag.
     public static let closedLidSleepOwnsFlag = "WeakupClosedLidSleepOwnsFlag"
 
+    // Wi-Fi Auto-Connect Keys
+
+    /// Whether periodic Wi-Fi auto-connect monitoring is enabled.
+    public static let wifiAutoConnectEnabled = "WeakupWiFiAutoConnectEnabled"
+
+    /// The configured Wi-Fi rules (stored as JSON-encoded [WiFiProfile]).
+    public static let wifiProfiles = "WeakupWiFiProfiles"
+
     // Notification Keys
 
     /// Whether notifications are enabled for timer expiry.
@@ -83,6 +91,8 @@ public enum UserDefaultsKeys {
         hasExplainedDisplayOff,
         closedLidSleepEnabled,
         closedLidSleepOwnsFlag,
+        wifiAutoConnectEnabled,
+        wifiProfiles,
         notificationsEnabled,
         language,
         theme,
