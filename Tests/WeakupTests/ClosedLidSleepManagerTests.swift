@@ -410,6 +410,88 @@ struct ClosedLidSleepManagerTests {
     }
 
     @Test
+    func `Idle bootstrap registers the replacement and recovers a journal with no local markers`() async throws {
+        let suiteName = "WeakupClosedLidTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "WeakupIdleTokenTests.\(UUID().uuidString)", isDirectory: true
+        )
+        defer { try? FileManager.default.removeItem(at: root) }
+        let journal = root.appendingPathComponent("state/sessions/501")
+        let oldToken = "old-session-token-0001"
+        let newToken = "new-session-token-0002"
+        let executor = TokenAwareClosedLidExecutor(journal: journal)
+        let manager = ClosedLidSleepManager(
+            executor: executor,
+            defaults: defaults,
+            recoveryJournal: journal,
+            sessionToken: newToken
+        )
+        #expect(!manager.hasPendingRestore)
+        try FileManager.default.createDirectory(
+            at: journal.deletingLastPathComponent(), withIntermediateDirectories: true
+        )
+        // A delayed old-generation request creates a session after the new
+        // idle manager initialized, when both local recovery markers were absent.
+        try Data("active\n\(oldToken)\n".utf8).write(to: journal)
+        executor.setSleepDisabled(true)
+
+        manager.bootstrap()
+        #expect(await waitUntil {
+            executor.registeredTokens == [newToken]
+                && !manager.hasPendingRestore
+                && !FileManager.default.fileExists(atPath: journal.path)
+        })
+        #expect(executor.registeredTokens == [newToken])
+        #expect(executor.releasedTokens == [oldToken])
+        #expect(!executor.sleepDisabled)
+        #expect(manager.lastError == nil)
+    }
+
+    @Test
+    func `Idle bootstrap keeps retry state when replacement registration fails`() async throws {
+        let suiteName = "WeakupClosedLidTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "WeakupIdleTokenRetryTests.\(UUID().uuidString)", isDirectory: true
+        )
+        defer { try? FileManager.default.removeItem(at: root) }
+        let journal = root.appendingPathComponent("state/sessions/501")
+        let oldToken = "old-session-token-0001"
+        let newToken = "new-session-token-0002"
+        let executor = TokenAwareClosedLidExecutor(journal: journal)
+        let manager = ClosedLidSleepManager(
+            executor: executor,
+            defaults: defaults,
+            recoveryJournal: journal,
+            sessionToken: newToken
+        )
+        try FileManager.default.createDirectory(
+            at: journal.deletingLastPathComponent(), withIntermediateDirectories: true
+        )
+        try Data("active\n\(oldToken)\n".utf8).write(to: journal)
+        executor.setSleepDisabled(true)
+        executor.failNextRegister()
+
+        manager.bootstrap()
+        #expect(await waitUntil { manager.hasPendingRestore && manager.lastError != nil })
+        #expect(executor.registeredTokens.isEmpty)
+        #expect(manager.isAuthorized)
+        #expect(executor.sleepDisabled)
+        #expect(FileManager.default.fileExists(atPath: journal.path))
+
+        await manager.retryRestore()
+        #expect(await waitUntil {
+            executor.registeredTokens == [newToken] && !manager.hasPendingRestore
+        })
+        #expect(!executor.sleepDisabled)
+        #expect(!FileManager.default.fileExists(atPath: journal.path))
+        #expect(manager.lastError == nil)
+    }
+
+    @Test
     func `A failed live-token write is reported and retried before recovery`() async throws {
         let fixture = makeFixture()
         defer { clean(fixture) }
@@ -1030,14 +1112,21 @@ private final class TokenAwareClosedLidExecutor: ShellCommandExecuting, @uncheck
     private let lock = NSLock()
     private var _sleepDisabled = false
     private var _releasedTokens: [String] = []
+    private var _registeredTokens: [String] = []
+    private var _registersToFail = 0
 
     init(journal: URL) { self.journal = journal }
 
     var sleepDisabled: Bool { lock.withLock { _sleepDisabled } }
     var releasedTokens: [String] { lock.withLock { _releasedTokens } }
+    var registeredTokens: [String] { lock.withLock { _registeredTokens } }
 
     func setSleepDisabled(_ value: Bool) {
         lock.withLock { _sleepDisabled = value }
+    }
+
+    func failNextRegister() {
+        lock.withLock { _registersToFail += 1 }
     }
 
     func run(executablePath: String, arguments: [String]) throws -> ShellCommandResult {
@@ -1063,13 +1152,23 @@ private final class TokenAwareClosedLidExecutor: ShellCommandExecuting, @uncheck
         {
             return ShellCommandResult(exitCode: 127, stdout: "", stderr: "unexpected command")
         }
-        if arguments.contains("-l") || operation == .probe || operation == .register {
+        if arguments.contains("-l") || operation == .probe {
+            return ShellCommandResult(exitCode: 0, stdout: "", stderr: "")
+        }
+        let token = standardInput?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if operation == .register {
+            lock.lock()
+            defer { lock.unlock() }
+            if _registersToFail > 0 {
+                _registersToFail -= 1
+                return ShellCommandResult(exitCode: 69, stdout: "", stderr: "registration failed")
+            }
+            _registeredTokens.append(token)
             return ShellCommandResult(exitCode: 0, stdout: "", stderr: "")
         }
         guard operation == .release else {
             return ShellCommandResult(exitCode: 0, stdout: "", stderr: "")
         }
-        let token = standardInput?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         lock.lock()
         defer { lock.unlock() }
         _releasedTokens.append(token)

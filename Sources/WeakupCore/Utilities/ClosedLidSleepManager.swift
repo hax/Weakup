@@ -634,6 +634,23 @@ public final class ClosedLidSleepManager: ObservableObject {
 
     private func performSynchronization() async {
         guard !isTerminating, !isRemovingAuthorization else { return }
+        if !needsStartupRecovery, !isSessionTokenRegistered, hasManagedAuthorization {
+            guard await ensureSessionTokenRegistered() else {
+                needsStartupRecovery = true
+                hasPendingRestore = true
+                activeSessionToken = sessionToken
+                return
+            }
+            if
+                let recoveryJournal,
+                let existingToken = Self.readSessionToken(from: recoveryJournal)
+            {
+                defaults.set(true, forKey: UserDefaultsKeys.closedLidSleepOwnsFlag)
+                hasPendingRestore = true
+                needsStartupRecovery = true
+                activeSessionToken = existingToken
+            }
+        }
         if needsStartupRecovery {
             await recoverIfNeeded()
             guard !needsStartupRecovery else { return }
