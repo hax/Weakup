@@ -242,6 +242,74 @@ struct ClosedLidAuthorizationScriptTests {
     }
 
     @Test
+    func `Removal validates the originating token under the shared lock before deleting artifacts`() throws {
+        let harness = try makeHarness()
+        defer { clean(harness) }
+        let state = harness.root.appendingPathComponent("state", isDirectory: true)
+        let liveToken = harness.root.appendingPathComponent("live-token")
+        let lock = harness.root.appendingPathComponent("lock")
+        let marker = harness.helperDirectory.appendingPathComponent(".weakup-closed-lid-managed-501")
+        try FileManager.default.createDirectory(at: state, withIntermediateDirectories: true)
+        try Data("#!/bin/sh\n".utf8).write(to: harness.helperPath)
+        try Data("# Managed by Weakup.\n#501 ALL=(root) NOPASSWD: /bin/true\n".utf8).write(to: harness.sudoersPath)
+        try Data().write(to: marker)
+        let oldToken = "old-session-token-0001"
+        let newToken = "new-session-token-0002"
+        try Data("\(oldToken)\n".utf8).write(to: state.appendingPathComponent("current-token-501"))
+        try Data("\(newToken)\n".utf8).write(to: liveToken)
+        let script = ClosedLidSleepManager.removeAuthorizationScript(
+            userID: 501,
+            sudoersPath: harness.sudoersPath.path,
+            helperPath: harness.helperPath.path,
+            sessionToken: oldToken,
+            liveTokenPath: liveToken.path,
+            lockPath: lock.path,
+            stateDirectory: state.path
+        )
+
+        let stale = try run(script)
+        #expect(stale.exitCode != 0)
+        #expect(FileManager.default.fileExists(atPath: harness.helperPath.path))
+        #expect(FileManager.default.fileExists(atPath: harness.sudoersPath.path))
+        #expect(FileManager.default.fileExists(atPath: marker.path))
+
+        try Data("\(oldToken)\n".utf8).write(to: liveToken)
+        let current = try run(script)
+        #expect(current.exitCode == 0)
+        #expect(!FileManager.default.fileExists(atPath: harness.helperPath.path))
+        #expect(!FileManager.default.fileExists(atPath: harness.sudoersPath.path))
+        #expect(!FileManager.default.fileExists(atPath: marker.path))
+    }
+
+    @Test
+    func `Removal retry can finish when the helper is already missing`() throws {
+        let harness = try makeHarness()
+        defer { clean(harness) }
+        let state = harness.root.appendingPathComponent("state", isDirectory: true)
+        let liveToken = harness.root.appendingPathComponent("live-token")
+        let lock = harness.root.appendingPathComponent("lock")
+        let marker = harness.helperDirectory.appendingPathComponent(".weakup-closed-lid-managed-501")
+        try FileManager.default.createDirectory(at: state, withIntermediateDirectories: true)
+        try Data("# Managed by Weakup.\n#501 ALL=(root) NOPASSWD: /bin/true\n".utf8).write(to: harness.sudoersPath)
+        try Data().write(to: marker)
+        try Data("new-session-token-0002\n".utf8).write(to: liveToken)
+        let script = ClosedLidSleepManager.removeAuthorizationScript(
+            userID: 501,
+            sudoersPath: harness.sudoersPath.path,
+            helperPath: harness.helperPath.path,
+            sessionToken: "old-session-token-0001",
+            liveTokenPath: liveToken.path,
+            lockPath: lock.path,
+            stateDirectory: state.path
+        )
+
+        let result = try run(script)
+        #expect(result.exitCode == 0)
+        #expect(!FileManager.default.fileExists(atPath: harness.sudoersPath.path))
+        #expect(!FileManager.default.fileExists(atPath: marker.path))
+    }
+
+    @Test
     func `All generated shell scripts parse as POSIX shell`() throws {
         let journalPath = FileManager.default.temporaryDirectory.appendingPathComponent("weakup-test-recovery").path
         let helperSource = ClosedLidPrivilegedHelper.scriptSource(userID: 501, journalPath: journalPath)

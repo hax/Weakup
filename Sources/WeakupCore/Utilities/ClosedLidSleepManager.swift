@@ -511,24 +511,54 @@ public final class ClosedLidSleepManager: ObservableObject {
 
     private func revokeAuthorization() async {
         // Never remove the grant while the system flag may still be raised by us.
-        if await !registerSessionGenerationIfNeeded() {
-            let journalExists = recoveryJournal.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
-            guard !journalExists, case .notAuthorized? = lastError else { return }
-            // A failed preflight must not hide Remove Authorization when no
-            // privileged session exists. Clear only the synthetic retry
-            // state from the failed registration and proceed with removal.
-            needsStartupRecovery = false
-            hasPendingRestore = false
-            activeSessionToken = nil
+        if let recoveryJournal {
+            let journalExistsAtStart = FileManager.default.fileExists(atPath: recoveryJournal.path)
+            if !journalExistsAtStart, !isSessionTokenRegistered {
+                // A stale local marker from an earlier failed registration must
+                // not prevent cleanup when no privileged session exists.
+                needsStartupRecovery = false
+                hasPendingRestore = false
+                activeSessionToken = nil
+            }
+            _ = await registerSessionGenerationIfNeeded()
+            let journalExists = FileManager.default.fileExists(atPath: recoveryJournal.path)
+            if journalExists {
+                if let existingToken = Self.readSessionToken(from: recoveryJournal) {
+                    activeSessionToken = existingToken
+                } else {
+                    activeSessionToken = sessionToken
+                }
+                needsStartupRecovery = true
+                hasPendingRestore = true
+                guard await restoreOwnedSleepFlag(), !isTerminating else { return }
+            } else {
+                // No real journal exists. Do not let a failed registration or
+                // a stale local marker hide Remove Authorization; the removal
+                // script is generation-checked only when a token was registered.
+                needsStartupRecovery = false
+                hasPendingRestore = false
+                activeSessionToken = nil
+                defaults.set(false, forKey: UserDefaultsKeys.closedLidSleepOwnsFlag)
+            }
+        } else {
+            let registered = await registerSessionGenerationIfNeeded()
+            if !registered, !isSessionTokenRegistered, case .notAuthorized? = lastError {
+                needsStartupRecovery = false
+                hasPendingRestore = false
+                activeSessionToken = nil
+            }
+            guard await restoreOwnedSleepFlag(), !isTerminating else { return }
         }
-        guard await restoreOwnedSleepFlag(), !isTerminating else { return }
+        guard !isTerminating else { return }
 
         isAuthorizing = true
         defer { isAuthorizing = false }
 
         do {
             let result = try await runAsAdministrator(
-                Self.removeAuthorizationScript(),
+                Self.removeAuthorizationScript(
+                    sessionToken: isSessionTokenRegistered ? sessionToken : nil
+                ),
                 prompt: L10n.shared.closedLidRemoveAuthorizationPrompt
             )
             guard result.exitCode == 0 else {
@@ -1147,11 +1177,18 @@ public final class ClosedLidSleepManager: ObservableObject {
     nonisolated static func removeAuthorizationScript(
         userID: uid_t = getuid(),
         sudoersPath: String = sudoersPath,
-        helperPath: String? = nil
+        helperPath: String? = nil,
+        sessionToken: String? = nil,
+        liveTokenPath: String? = nil,
+        lockPath: String = ClosedLidPrivilegedHelper.lockPath,
+        stateDirectory: String = ClosedLidPrivilegedHelper.stateDirectory
     )
         -> String
     {
         let resolvedHelperPath = helperPath ?? ClosedLidPrivilegedHelper.helperPath(forUser: userID)
+        let resolvedLiveToken = liveTokenPath ?? ClosedLidPrivilegedHelper.instanceTokenPath(forUser: userID)
+        let currentToken = URL(fileURLWithPath: stateDirectory, isDirectory: true)
+            .appendingPathComponent("current-token-\(userID)", isDirectory: false).path
         let markerPath = URL(fileURLWithPath: resolvedHelperPath).deletingLastPathComponent()
             .appendingPathComponent(".weakup-closed-lid-managed-\(userID)", isDirectory: false).path
         return """
@@ -1159,6 +1196,10 @@ public final class ClosedLidSleepManager: ObservableObject {
         DEST=\(shellLiteral(sudoersPath))
         HELPER=\(shellLiteral(resolvedHelperPath))
         MARKER=\(shellLiteral(markerPath))
+        TOKEN=\(shellLiteral(sessionToken ?? ""))
+        LIVE_TOKEN_FILE=\(shellLiteral(resolvedLiveToken))
+        CURRENT_TOKEN_FILE=\(shellLiteral(currentToken))
+        LOCK_PATH=\(shellLiteral(lockPath))
         if [ -L "$DEST" ]; then exit 1; fi
         if [ -e "$DEST" ]; then
             [ -f "$DEST" ] || exit 1
@@ -1171,9 +1212,47 @@ public final class ClosedLidSleepManager: ObservableObject {
         if [ -e "$HELPER" ] && [ ! -f "$HELPER" ]; then exit 1; fi
         if [ -L "$MARKER" ]; then exit 1; fi
         if [ -e "$MARKER" ] && [ ! -f "$MARKER" ]; then exit 1; fi
-        if [ -e "$HELPER" ]; then /bin/rm -f "$HELPER"; fi
-        if [ -e "$DEST" ]; then /bin/rm -f "$DEST"; fi
-        if [ -e "$MARKER" ]; then /bin/rm -f "$MARKER"; fi
+        if [ -z "$TOKEN" ]; then
+            if [ -e "$HELPER" ]; then /bin/rm -f "$HELPER"; fi
+            if [ -e "$DEST" ]; then /bin/rm -f "$DEST"; fi
+            if [ -e "$MARKER" ]; then /bin/rm -f "$MARKER"; fi
+            exit 0
+        fi
+        exec /usr/bin/perl -MFcntl=O_RDWR,O_CREAT,O_NOFOLLOW,O_RDONLY,O_NONBLOCK,:flock -e '
+            use strict;
+            use warnings;
+            my ($lock, $token, $helper, $dest, $marker, $live, $current) = @ARGV;
+            sysopen(my $fh, $lock, O_RDWR|O_CREAT|O_NOFOLLOW, 0600) or exit 1;
+            my $attempts = 0;
+            until (flock($fh, LOCK_EX | LOCK_NB)) {
+                exit 1 if ++$attempts >= 600;
+                select(undef, undef, undef, 0.05);
+            }
+            if (-e $helper) {
+                my $read_token = sub {
+                    my ($path) = @_;
+                    sysopen(my $tf, $path, O_RDONLY|O_NONBLOCK|O_NOFOLLOW) or return undef;
+                    my @st = stat($tf);
+                    return undef unless @st && -f $tf;
+                    my $buf = "";
+                    my $n = sysread($tf, $buf, 65);
+                    return undef unless defined $n;
+                    $buf =~ s/\n.*//s;
+                    return $buf;
+                };
+                my $live_token = $read_token->($live);
+                my $current_token = $read_token->($current);
+                exit 1 unless defined $live_token && defined $current_token;
+                exit 1 unless $live_token eq $token && $current_token eq $token;
+            }
+            for my $path ($helper, $dest, $marker) {
+                if (-e $path) {
+                    unlink $path;
+                    exit 1 if -e $path;
+                }
+            }
+            exit 0;
+        ' "$LOCK_PATH" "$TOKEN" "$HELPER" "$DEST" "$MARKER" "$LIVE_TOKEN_FILE" "$CURRENT_TOKEN_FILE"
         """
     }
 

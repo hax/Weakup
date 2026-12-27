@@ -528,6 +528,37 @@ struct ClosedLidSleepManagerTests {
     }
 
     @Test
+    func `Removal reaches admin cleanup after registration failures without a journal`() async throws {
+        let suiteName = "WeakupClosedLidTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "WeakupRemovalRetryTests.\(UUID().uuidString)", isDirectory: true
+        )
+        defer { try? FileManager.default.removeItem(at: root) }
+        let journal = root.appendingPathComponent("state/sessions/501")
+        let executor = TokenAwareClosedLidExecutor(journal: journal)
+        let manager = ClosedLidSleepManager(
+            executor: executor,
+            defaults: defaults,
+            recoveryJournal: journal,
+            sessionToken: "new-session-token-0002",
+            hasManagedAuthorization: true
+        )
+        executor.failNextRegister()
+        manager.bootstrap()
+        #expect(await waitUntil { manager.hasPendingRestore && manager.lastError != nil })
+        #expect(executor.registeredTokens.isEmpty)
+
+        executor.failNextRegister()
+        await manager.removeAuthorization()
+
+        #expect(executor.adminSleepStates.count == 1, "Cleanup must remain reachable without a journal")
+        #expect(!manager.hasPendingRestore)
+        #expect(!FileManager.default.fileExists(atPath: journal.path))
+    }
+
+    @Test
     func `A failed live-token write is reported and retried before recovery`() async throws {
         let fixture = makeFixture()
         defer { clean(fixture) }
