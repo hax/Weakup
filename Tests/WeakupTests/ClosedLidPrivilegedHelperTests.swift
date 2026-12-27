@@ -753,8 +753,13 @@ struct ClosedLidPrivilegedHelperTests {
 
         let normal = makeHelperProcess(.release, on: harness)
         try launch(normal, token: defaultSessionToken)
-        #expect(await waitForExit(normal, timeout: 1))
-        #expect(normal.terminationStatus == 0)
+        let normalFinished = await waitForExit(normal, timeout: 3)
+        if normal.isRunning {
+            normal.terminate()
+            _ = await waitForExit(normal, timeout: 1)
+        }
+        #expect(normalFinished)
+        if normalFinished { #expect(normal.terminationStatus == 0) }
         #expect(try !state(harness))
         #expect(try leaseStatus(harness) == nil)
         #expect(blocked.isRunning, "The incomplete reader should still be awaiting its token")

@@ -492,6 +492,42 @@ struct ClosedLidSleepManagerTests {
     }
 
     @Test
+    func `Removing authorization restores a delayed generation before running admin work`() async throws {
+        let suiteName = "WeakupClosedLidTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "WeakupRemovalFenceTests.\(UUID().uuidString)", isDirectory: true
+        )
+        defer { try? FileManager.default.removeItem(at: root) }
+        let journal = root.appendingPathComponent("state/sessions/501")
+        let oldToken = "old-session-token-0001"
+        let newToken = "new-session-token-0002"
+        let executor = TokenAwareClosedLidExecutor(journal: journal)
+        let manager = ClosedLidSleepManager(
+            executor: executor,
+            defaults: defaults,
+            recoveryJournal: journal,
+            sessionToken: newToken,
+            hasManagedAuthorization: true
+        )
+        try FileManager.default.createDirectory(
+            at: journal.deletingLastPathComponent(), withIntermediateDirectories: true
+        )
+        try Data("active\n\(oldToken)\n".utf8).write(to: journal)
+        executor.setSleepDisabled(true)
+
+        await manager.removeAuthorization()
+
+        #expect(executor.registeredTokens == [newToken])
+        #expect(executor.releasedTokens == [oldToken])
+        #expect(executor.adminSleepStates == [false], "The flag must be restored before admin removal starts")
+        #expect(!executor.sleepDisabled)
+        #expect(!FileManager.default.fileExists(atPath: journal.path))
+        #expect(!manager.hasPendingRestore)
+    }
+
+    @Test
     func `A failed live-token write is reported and retried before recovery`() async throws {
         let fixture = makeFixture()
         defer { clean(fixture) }
@@ -1114,12 +1150,14 @@ private final class TokenAwareClosedLidExecutor: ShellCommandExecuting, @uncheck
     private var _releasedTokens: [String] = []
     private var _registeredTokens: [String] = []
     private var _registersToFail = 0
+    private var _adminSleepStates: [Bool] = []
 
     init(journal: URL) { self.journal = journal }
 
     var sleepDisabled: Bool { lock.withLock { _sleepDisabled } }
     var releasedTokens: [String] { lock.withLock { _releasedTokens } }
     var registeredTokens: [String] { lock.withLock { _registeredTokens } }
+    var adminSleepStates: [Bool] { lock.withLock { _adminSleepStates } }
 
     func setSleepDisabled(_ value: Bool) {
         lock.withLock { _sleepDisabled = value }
@@ -1186,7 +1224,8 @@ private final class TokenAwareClosedLidExecutor: ShellCommandExecuting, @uncheck
     }
 
     func runAsAdministrator(shellScript: String, prompt: String) throws -> ShellCommandResult {
-        ShellCommandResult(exitCode: 1, stdout: "", stderr: "not used")
+        lock.withLock { _adminSleepStates.append(_sleepDisabled) }
+        return ShellCommandResult(exitCode: 1, stdout: "", stderr: "not used")
     }
 }
 

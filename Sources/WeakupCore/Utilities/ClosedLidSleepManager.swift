@@ -307,13 +307,15 @@ public final class ClosedLidSleepManager: ObservableObject {
         defaults: UserDefaults,
         recoveryJournal: URL? = nil,
         sessionToken: String = UUID().uuidString.lowercased(),
-        liveTokenPath: String? = nil
+        liveTokenPath: String? = nil,
+        hasManagedAuthorization: Bool = false
     ) {
         self.executor = executor
         self.defaults = defaults
         self.recoveryJournal = recoveryJournal
         self.sessionToken = sessionToken
         self.liveTokenPath = liveTokenPath
+        self.hasManagedAuthorization = hasManagedAuthorization
         if let liveTokenPath {
             _ = Self.writeLiveToken(sessionToken, to: liveTokenPath)
         }
@@ -509,6 +511,16 @@ public final class ClosedLidSleepManager: ObservableObject {
 
     private func revokeAuthorization() async {
         // Never remove the grant while the system flag may still be raised by us.
+        if await !registerSessionGenerationIfNeeded() {
+            let journalExists = recoveryJournal.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
+            guard !journalExists, case .notAuthorized? = lastError else { return }
+            // A failed preflight must not hide Remove Authorization when no
+            // privileged session exists. Clear only the synthetic retry
+            // state from the failed registration and proceed with removal.
+            needsStartupRecovery = false
+            hasPendingRestore = false
+            activeSessionToken = nil
+        }
         guard await restoreOwnedSleepFlag(), !isTerminating else { return }
 
         isAuthorizing = true
@@ -633,24 +645,7 @@ public final class ClosedLidSleepManager: ObservableObject {
     }
 
     private func performSynchronization() async {
-        guard !isTerminating, !isRemovingAuthorization else { return }
-        if !needsStartupRecovery, !isSessionTokenRegistered, hasManagedAuthorization {
-            guard await ensureSessionTokenRegistered() else {
-                needsStartupRecovery = true
-                hasPendingRestore = true
-                activeSessionToken = sessionToken
-                return
-            }
-            if
-                let recoveryJournal,
-                let existingToken = Self.readSessionToken(from: recoveryJournal)
-            {
-                defaults.set(true, forKey: UserDefaultsKeys.closedLidSleepOwnsFlag)
-                hasPendingRestore = true
-                needsStartupRecovery = true
-                activeSessionToken = existingToken
-            }
-        }
+        guard !isTerminating, !isRemovingAuthorization, await registerSessionGenerationIfNeeded() else { return }
         if needsStartupRecovery {
             await recoverIfNeeded()
             guard !needsStartupRecovery else { return }
@@ -876,6 +871,28 @@ public final class ClosedLidSleepManager: ObservableObject {
             lastError = .commandFailed(.launchFailed(error.localizedDescription))
             return false
         }
+    }
+
+    private func registerSessionGenerationIfNeeded() async -> Bool {
+        guard !needsStartupRecovery, !isSessionTokenRegistered, hasManagedAuthorization else {
+            return true
+        }
+        guard await ensureSessionTokenRegistered() else {
+            needsStartupRecovery = true
+            hasPendingRestore = true
+            activeSessionToken = sessionToken
+            return false
+        }
+        if
+            let recoveryJournal,
+            let existingToken = Self.readSessionToken(from: recoveryJournal)
+        {
+            defaults.set(true, forKey: UserDefaultsKeys.closedLidSleepOwnsFlag)
+            hasPendingRestore = true
+            needsStartupRecovery = true
+            activeSessionToken = existingToken
+        }
+        return true
     }
 
     private func publishLiveTokenIfNeeded() -> Bool {
