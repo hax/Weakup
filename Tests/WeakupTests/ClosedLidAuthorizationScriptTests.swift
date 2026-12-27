@@ -81,7 +81,12 @@ struct ClosedLidAuthorizationScriptTests {
 
     private func removeScript(_ harness: Harness) -> String {
         ClosedLidSleepManager.removeAuthorizationScript(
-            userID: harness.userID, sudoersPath: harness.sudoersPath.path, helperPath: harness.helperPath.path
+            userID: harness.userID,
+            sudoersPath: harness.sudoersPath.path,
+            helperPath: harness.helperPath.path,
+            journalPath: harness.root.appendingPathComponent("journal-\(harness.userID)").path,
+            lockPath: harness.root.appendingPathComponent("lock").path,
+            stateDirectory: harness.root.appendingPathComponent("state").path
         )
     }
 
@@ -247,6 +252,7 @@ struct ClosedLidAuthorizationScriptTests {
         defer { clean(harness) }
         let state = harness.root.appendingPathComponent("state", isDirectory: true)
         let liveToken = harness.root.appendingPathComponent("live-token")
+        let journal = harness.root.appendingPathComponent("journal")
         let lock = harness.root.appendingPathComponent("lock")
         let marker = harness.helperDirectory.appendingPathComponent(".weakup-closed-lid-managed-501")
         try FileManager.default.createDirectory(at: state, withIntermediateDirectories: true)
@@ -257,10 +263,12 @@ struct ClosedLidAuthorizationScriptTests {
         let newToken = "new-session-token-0002"
         try Data("\(oldToken)\n".utf8).write(to: state.appendingPathComponent("current-token-501"))
         try Data("\(newToken)\n".utf8).write(to: liveToken)
+        try Data("active\n\(oldToken)\n".utf8).write(to: journal)
         let script = ClosedLidSleepManager.removeAuthorizationScript(
             userID: 501,
             sudoersPath: harness.sudoersPath.path,
             helperPath: harness.helperPath.path,
+            journalPath: journal.path,
             sessionToken: oldToken,
             liveTokenPath: liveToken.path,
             lockPath: lock.path,
@@ -287,6 +295,7 @@ struct ClosedLidAuthorizationScriptTests {
         defer { clean(harness) }
         let state = harness.root.appendingPathComponent("state", isDirectory: true)
         let liveToken = harness.root.appendingPathComponent("live-token")
+        let journal = harness.root.appendingPathComponent("journal")
         let lock = harness.root.appendingPathComponent("lock")
         let marker = harness.helperDirectory.appendingPathComponent(".weakup-closed-lid-managed-501")
         try FileManager.default.createDirectory(at: state, withIntermediateDirectories: true)
@@ -297,6 +306,7 @@ struct ClosedLidAuthorizationScriptTests {
             userID: 501,
             sudoersPath: harness.sudoersPath.path,
             helperPath: harness.helperPath.path,
+            journalPath: journal.path,
             sessionToken: "old-session-token-0001",
             liveTokenPath: liveToken.path,
             lockPath: lock.path,
@@ -305,6 +315,39 @@ struct ClosedLidAuthorizationScriptTests {
 
         let result = try run(script)
         #expect(result.exitCode == 0)
+        #expect(!FileManager.default.fileExists(atPath: harness.sudoersPath.path))
+        #expect(!FileManager.default.fileExists(atPath: marker.path))
+    }
+
+    @Test
+    func `Removal can clean up a failed registration when no journal exists`() throws {
+        let harness = try makeHarness()
+        defer { clean(harness) }
+        let state = harness.root.appendingPathComponent("state", isDirectory: true)
+        let liveToken = harness.root.appendingPathComponent("live-token")
+        let journal = harness.root.appendingPathComponent("journal")
+        let lock = harness.root.appendingPathComponent("lock")
+        let marker = harness.helperDirectory.appendingPathComponent(".weakup-closed-lid-managed-501")
+        try FileManager.default.createDirectory(at: state, withIntermediateDirectories: true)
+        try Data("#!/bin/sh\n".utf8).write(to: harness.helperPath)
+        try Data("# Managed by Weakup.\n#501 ALL=(root) NOPASSWD: /bin/true\n".utf8).write(to: harness.sudoersPath)
+        try Data().write(to: marker)
+        try Data("old-session-token-0001\n".utf8).write(to: state.appendingPathComponent("current-token-501"))
+        try Data("new-session-token-0002\n".utf8).write(to: liveToken)
+        let script = ClosedLidSleepManager.removeAuthorizationScript(
+            userID: 501,
+            sudoersPath: harness.sudoersPath.path,
+            helperPath: harness.helperPath.path,
+            journalPath: journal.path,
+            sessionToken: "old-session-token-0001",
+            liveTokenPath: liveToken.path,
+            lockPath: lock.path,
+            stateDirectory: state.path
+        )
+
+        let result = try run(script)
+        #expect(result.exitCode == 0)
+        #expect(!FileManager.default.fileExists(atPath: harness.helperPath.path))
         #expect(!FileManager.default.fileExists(atPath: harness.sudoersPath.path))
         #expect(!FileManager.default.fileExists(atPath: marker.path))
     }

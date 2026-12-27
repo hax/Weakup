@@ -557,7 +557,7 @@ public final class ClosedLidSleepManager: ObservableObject {
         do {
             let result = try await runAsAdministrator(
                 Self.removeAuthorizationScript(
-                    sessionToken: isSessionTokenRegistered ? sessionToken : nil
+                    sessionToken: sessionToken
                 ),
                 prompt: L10n.shared.closedLidRemoveAuthorizationPrompt
             )
@@ -1178,7 +1178,8 @@ public final class ClosedLidSleepManager: ObservableObject {
         userID: uid_t = getuid(),
         sudoersPath: String = sudoersPath,
         helperPath: String? = nil,
-        sessionToken: String? = nil,
+        journalPath: String? = nil,
+        sessionToken: String = "0000000000000000",
         liveTokenPath: String? = nil,
         lockPath: String = ClosedLidPrivilegedHelper.lockPath,
         stateDirectory: String = ClosedLidPrivilegedHelper.stateDirectory
@@ -1187,6 +1188,7 @@ public final class ClosedLidSleepManager: ObservableObject {
     {
         let resolvedHelperPath = helperPath ?? ClosedLidPrivilegedHelper.helperPath(forUser: userID)
         let resolvedLiveToken = liveTokenPath ?? ClosedLidPrivilegedHelper.instanceTokenPath(forUser: userID)
+        let resolvedJournal = journalPath ?? ClosedLidPrivilegedHelper.recoveryJournal(forUser: userID).path
         let currentToken = URL(fileURLWithPath: stateDirectory, isDirectory: true)
             .appendingPathComponent("current-token-\(userID)", isDirectory: false).path
         let markerPath = URL(fileURLWithPath: resolvedHelperPath).deletingLastPathComponent()
@@ -1199,6 +1201,7 @@ public final class ClosedLidSleepManager: ObservableObject {
         TOKEN=\(shellLiteral(sessionToken ?? ""))
         LIVE_TOKEN_FILE=\(shellLiteral(resolvedLiveToken))
         CURRENT_TOKEN_FILE=\(shellLiteral(currentToken))
+        JOURNAL_PATH=\(shellLiteral(resolvedJournal))
         LOCK_PATH=\(shellLiteral(lockPath))
         if [ -L "$DEST" ]; then exit 1; fi
         if [ -e "$DEST" ]; then
@@ -1212,16 +1215,10 @@ public final class ClosedLidSleepManager: ObservableObject {
         if [ -e "$HELPER" ] && [ ! -f "$HELPER" ]; then exit 1; fi
         if [ -L "$MARKER" ]; then exit 1; fi
         if [ -e "$MARKER" ] && [ ! -f "$MARKER" ]; then exit 1; fi
-        if [ -z "$TOKEN" ]; then
-            if [ -e "$HELPER" ]; then /bin/rm -f "$HELPER"; fi
-            if [ -e "$DEST" ]; then /bin/rm -f "$DEST"; fi
-            if [ -e "$MARKER" ]; then /bin/rm -f "$MARKER"; fi
-            exit 0
-        fi
         exec /usr/bin/perl -MFcntl=O_RDWR,O_CREAT,O_NOFOLLOW,O_RDONLY,O_NONBLOCK,:flock -e '
             use strict;
             use warnings;
-            my ($lock, $token, $helper, $dest, $marker, $live, $current) = @ARGV;
+            my ($lock, $token, $helper, $dest, $marker, $live, $current, $journal) = @ARGV;
             sysopen(my $fh, $lock, O_RDWR|O_CREAT|O_NOFOLLOW, 0600) or exit 1;
             my $attempts = 0;
             until (flock($fh, LOCK_EX | LOCK_NB)) {
@@ -1242,8 +1239,9 @@ public final class ClosedLidSleepManager: ObservableObject {
                 };
                 my $live_token = $read_token->($live);
                 my $current_token = $read_token->($current);
-                exit 1 unless defined $live_token && defined $current_token;
-                exit 1 unless $live_token eq $token && $current_token eq $token;
+                my $matches = defined $live_token && defined $current_token
+                    && $live_token eq $token && $current_token eq $token;
+                exit 1 if !$matches && -e $journal;
             }
             for my $path ($helper, $dest, $marker) {
                 if (-e $path) {
@@ -1252,7 +1250,7 @@ public final class ClosedLidSleepManager: ObservableObject {
                 }
             }
             exit 0;
-        ' "$LOCK_PATH" "$TOKEN" "$HELPER" "$DEST" "$MARKER" "$LIVE_TOKEN_FILE" "$CURRENT_TOKEN_FILE"
+        ' "$LOCK_PATH" "$TOKEN" "$HELPER" "$DEST" "$MARKER" "$LIVE_TOKEN_FILE" "$CURRENT_TOKEN_FILE" "$JOURNAL_PATH"
         """
     }
 
